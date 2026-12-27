@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5f7f8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="description" content="Your personal monthly income and outgoings tracker.">
+<title>Monthly Money</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<link rel="icon" href="./icons/icon-192.png">
+<link rel="stylesheet" href="./styles.css">
+<script defer src="./app.js"></script>
+</head>
+<body>
+<header class="header"><div class="brand"><span class="logo" aria-hidden="true">£</span><span>Monthly Money</span></div><button class="icon-button" id="settingsShortcut" aria-label="Settings" data-icon="settings"></button></header>
+<main>
+<section class="month-switch" aria-label="Selected month"><button id="prevMonth" class="icon-button" aria-label="Previous month" data-icon="left"></button><div class="month-centre"><button id="monthButton" class="month-title"></button><input type="month" id="monthInput" aria-label="Select month" min="1900-01" max="9999-12"><span id="monthHint"></span></div><button id="nextMonth" class="icon-button" aria-label="Next month" data-icon="right"></button></section>
+<div id="view" aria-live="polite"></div>
+</main>
+<nav class="bottom-nav" aria-label="Main navigation">
+<button data-tab="overview" class="active"><span data-icon="grid"></span>Overview</button>
+<button data-tab="income"><span data-icon="income"></span>Income</button>
+<button data-tab="outgoings"><span data-icon="outgoings"></span>Outgoings</button>
+<button data-tab="history"><span data-icon="history"></span>History</button>
+</nav>
+<dialog id="entryDialog">
+<form id="entryForm">
+<div class="dialog-head"><h2 id="formTitle">Add entry</h2><button type="button" class="icon-button" data-close aria-label="Close" data-icon="close"></button></div>
+<p class="dialog-month" id="formMonth"></p>
+<label for="entryType">Type</label>
+<select id="entryType"><option value="income">Income</option><option value="outgoings">Outgoing</option></select>
+<label for="entryName">Name</label><input id="entryName" required maxlength="80" placeholder="e.g. Salary or mortgage">
+<div class="form-grid"><div><label for="entryAmount">Amount (£)</label><input id="entryAmount" inputmode="decimal" type="number" min="0.01" step="0.01" max="100000000" placeholder="0.00" required></div><div><label for="entryDay">Day of month</label><input id="entryDay" type="number" inputmode="numeric" min="1" max="31" step="1" placeholder="Optional"></div></div>
+<label for="entryCategory">Category</label><select id="entryCategory"></select>
+<label for="entryRepeat">Frequency</label><select id="entryRepeat"><option value="monthly">Every month</option><option value="once">One-off</option></select>
+<div id="scopeField" hidden><label for="entryScope">Apply changes to</label><select id="entryScope"><option value="future">This month and future months</option><option value="month">This month only</option></select></div>
+<p class="form-help" id="formHelp"></p>
+<div class="dialog-actions"><button type="button" class="secondary" data-close>Cancel</button><button class="primary" type="submit">Save entry</button></div>
+<button type="button" id="deleteEntry" class="danger-link" hidden>Delete entry</button>
+</form>
+</dialog>
+<dialog id="deleteDialog"><div class="dialog-head"><h2>Delete entry?</h2><button class="icon-button" data-close aria-label="Close" data-icon="close"></button></div><p id="deleteHelp"></p><div class="delete-options"><button id="deleteMonth" class="secondary">Delete this month only</button><button id="deleteFuture" class="danger">Delete this and future months</button><button class="plain" data-close>Cancel</button></div></dialog>
+<input type="file" id="restoreInput" accept=".json,application/json" hidden>
+<div id="toast" role="status" hidden></div>
+</body></html>
