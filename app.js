@@ -19,7 +19,7 @@ const money=p=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const validMonth=m=>typeof m==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(m)&&Number(m.slice(0,4))>=1900;
 const intervals={daily:1,weekly:7,'2weekly':14,'3weekly':21,'4weekly':28};
-const monthIntervals={'2monthly':2,quarterly:3,halfyearly:6,yearly:12};
+const monthIntervals={monthly:1,'2monthly':2,quarterly:3,halfyearly:6,yearly:12};
 const frequencyLabels={daily:'Daily',weekly:'Weekly','2weekly':'Every 2 weeks','3weekly':'Every 3 weeks','4weekly':'Every 4 weeks',monthly:'Monthly','2monthly':'Every 2 months',quarterly:'Quarterly',halfyearly:'Every 6 months',yearly:'Yearly',once:'One-off'};
 const frequencyOf=e=>e.frequency||(e.recurring?'monthly':'once');
 const needsAnchor=f=>Object.hasOwn(intervals,f)||Object.hasOwn(monthIntervals,f);
@@ -32,7 +32,8 @@ const monthIndex=m=>Number(m.slice(0,4))*12+Number(m.slice(5,7))-1;
 function occurrenceDates(e,m){
  if(e.start>m||(e.end!==null&&e.end<m))return [];
  const f=frequencyOf(e);
- if(!needsAnchor(f))return [e.day?dayInMonth(m,e.day):null];
+ if(f==='once')return e.anchor?(e.anchor.slice(0,7)===m?[e.anchor]:[]):[e.day?dayInMonth(m,e.day):null];
+ if(f==='monthly'&&!e.anchor)return [e.day?dayInMonth(m,e.day):null];
  const anchor=e.anchor;
  if(!validDate(anchor)||anchor.slice(0,7)>m)return [];
  if(Object.hasOwn(monthIntervals,f)){
@@ -51,7 +52,7 @@ function validate(obj){
  for(const e of obj.entries){
   if(!e||typeof e.id!=='string'||!e.id||ids.has(e.id)||typeof e.series!=='string'||!e.series||!['income','outgoings'].includes(e.type)||typeof e.name!=='string'||!e.name.trim()||e.name.length>80||!Number.isSafeInteger(e.amount)||e.amount<1||e.amount>10000000000||!categories[e.type].includes(e.category)||!validMonth(e.start)||(e.end!==null&&(!validMonth(e.end)||e.end<e.start))||typeof e.recurring!=='boolean'||(!e.recurring&&e.end!==e.start)||(e.day!==null&&(!Number.isInteger(e.day)||e.day<1||e.day>31)))throw new Error('The backup contains an invalid entry.');
   const f=frequencyOf(e);
-  if(!Object.hasOwn(frequencyLabels,f)||e.recurring!==(f!=='once')||(needsAnchor(f)&&!validDate(e.anchor)))throw new Error('The backup contains an invalid payment frequency or date.');
+  if(!Object.hasOwn(frequencyLabels,f)||e.recurring!==(f!=='once')||(e.anchor!=null&&!validDate(e.anchor))||(needsAnchor(f)&&f!=='monthly'&&!validDate(e.anchor))||(f==='once'&&e.anchor&&e.anchor.slice(0,7)!==e.start))throw new Error('The backup contains an invalid payment frequency or date.');
   ids.add(e.id);
  }
  const bySeries=new Map();
@@ -105,21 +106,29 @@ $('view').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
  else if(b.id==='restoreButton')$('restoreInput').click();
 });
 function fillCategories(value){$('entryCategory').innerHTML=categories[$('entryType').value].map(c=>'<option>'+esc(c)+'</option>').join('');if(value&&categories[$('entryType').value].includes(value))$('entryCategory').value=value;}
+function legacyDate(e){
+ if(!e)return selected+'-01';
+ let m=e.start;
+ if(e.day&&frequencyOf(e)==='monthly'){
+  while(daysInMonth(m)<e.day&&m>'1900-01')m=shift(m,-1);
+ }
+ return dayInMonth(m,e.day||1);
+}
+const chosenFrequency=()=>$('repeatAutomatically').checked?$('entryRepeat').value:'once';
 function formHelp(){
- const f=$('entryRepeat').value,anchored=needsAnchor(f);
- $('dayField').hidden=anchored;
- $('anchorField').hidden=!anchored;
- $('entryAnchor').required=anchored;
+ const f=chosenFrequency();
+ $('repeatField').hidden=f==='once';
+ $('anchorLabel').textContent=f==='once'?'Payment date':'First payment date';
  const onlyThis=editing&&editing.recurring&&$('entryScope').value==='month';
- $('formHelp').textContent=(onlyThis?'Changes apply to all scheduled payments in this month only. Other months stay unchanged. ': '')+(anchored?'Enter the first payment date in the cycle. The tracker calculates each payment due in the selected month.':f==='monthly'?'Repeats every calendar month.':'Applies only to '+monthName(selected)+'.');
+ $('formHelp').textContent=(onlyThis?'Changes apply to all scheduled payments in this month only. Other months stay unchanged. ': '')+(f==='monthly'?'Automatically repeats on the same date each month until you change or stop it. Shorter months use the last day.':f==='once'?'Applies only to the date you choose.':'Automatically repeats from the chosen date. The tracker calculates each payment due in the selected month.');
 }
 function openForm(type,id){
  editing=id?data.entries.find(e=>e.id===id):null;
  $('entryForm').reset();$('formTitle').textContent=editing?'Edit entry':'Add '+(type==='income'?'income':'outgoing');$('formMonth').textContent=monthName(selected);
- $('entryType').value=editing?.type||type;$('entryName').value=editing?.name||'';$('entryAmount').value=editing?(editing.amount/100).toFixed(2):'';$('entryDay').value=editing?.day||'';
- $('entryRepeat').value=editing?frequencyOf(editing):'monthly';$('entryAnchor').value=editing?.anchor||'';fillCategories(editing?.category);$('scopeField').hidden=!editing?.recurring;$('entryScope').value='future';$('deleteEntry').hidden=!editing;formHelp();$('entryDialog').showModal();
+ $('entryType').value=editing?.type||type;$('entryName').value=editing?.name||'';$('entryAmount').value=editing?(editing.amount/100).toFixed(2):'';
+ $('repeatAutomatically').checked=!editing||editing.recurring;$('entryRepeat').value=editing?.recurring?frequencyOf(editing):'monthly';$('entryAnchor').value=editing?.anchor||legacyDate(editing);fillCategories(editing?.category);$('scopeField').hidden=!editing?.recurring;$('entryScope').value='future';$('deleteEntry').hidden=!editing;formHelp();$('entryDialog').showModal();
 }
-$('entryType').onchange=()=>fillCategories();$('entryRepeat').onchange=formHelp;$('entryScope').onchange=formHelp;
+$('entryType').onchange=()=>fillCategories();$('entryRepeat').onchange=formHelp;$('repeatAutomatically').onchange=formHelp;$('entryScope').onchange=formHelp;
 function editEntries(target, replacement, future){
  let list=[];
  for(const e of data.entries){
@@ -139,15 +148,21 @@ function editEntries(target, replacement, future){
 $('entryForm').onsubmit=e=>{
  e.preventDefault();
  const name=$('entryName').value.trim();if(!name){$('entryName').setCustomValidity('Enter a name');$('entryName').reportValidity();return;}
- const frequency=$('entryRepeat').value;
- const recurring=frequency!=='once';
- const anchor=needsAnchor(frequency)?$('entryAnchor').value:null;
- if(needsAnchor(frequency)&&!validDate(anchor)){alert('Please choose a valid first payment date.');return;}
+ const frequency=chosenFrequency();
+ const recurring=frequency!=='once',anchor=$('entryAnchor').value;
+ if(!validDate(anchor)){alert('Please choose a valid payment date.');return;}
+ const anchorMonth=anchor.slice(0,7);
  const onlyThis=editing?.recurring&&$('entryScope').value==='month';
+ if(onlyThis&&anchorMonth>selected){alert('Choose a date that is on or before the selected month.');return;}
+ if(onlyThis&&!recurring&&anchorMonth!==selected){alert('Choose a payment date in the selected month.');return;}
  const replaceFuture=!!editing&&!onlyThis&&(editing.recurring||recurring);
- const record={id:newId(),series:editing?.series||newId(),type:$('entryType').value,name,amount:Math.round(Number($('entryAmount').value)*100),day:!needsAnchor(frequency)&&$('entryDay').value?Number($('entryDay').value):null,category:$('entryCategory').value,recurring,frequency,anchor,start:selected,end:recurring&&!onlyThis?null:selected};
+ const start=(!editing||!recurring)?anchorMonth:selected;
+ if(editing&&editing.recurring&&!recurring&&start<selected){alert('Choose a date in the selected month or later.');return;}
+ const movingOneOff=!!editing&&!recurring&&start!==selected;
+ const record={id:newId(),series:movingOneOff?newId():(editing?.series||newId()),type:$('entryType').value,name,amount:Math.round(Number($('entryAmount').value)*100),day:null,category:$('entryCategory').value,recurring,frequency,anchor,start,end:recurring&&!onlyThis?null:start};
+ if(onlyThis&&occurrenceDates(record,selected).length===0){alert('There are no scheduled payments in the selected month with this date.');return;}
  const list=editing?editEntries(editing,record,replaceFuture):[...data.entries,record];
- if(save(list)){$('entryDialog').close();render();notify('Entry saved');}
+ if(save(list)){$('entryDialog').close();if(!editing||movingOneOff||(!onlyThis&&anchorMonth>selected))selected=anchorMonth;render();notify('Entry saved');}
 };
 $('entryName').oninput=()=>$('entryName').setCustomValidity('');
 $('deleteEntry').onclick=()=>{deleteTarget=editing;$('entryDialog').close();$('deleteHelp').textContent=deleteTarget.recurring?'Choose whether to remove all payments this month or stop the recurring entry from '+monthName(selected)+'.':'This will remove the entry from '+monthName(selected)+'.';$('deleteFuture').hidden=!deleteTarget.recurring;$('deleteDialog').showModal();};
